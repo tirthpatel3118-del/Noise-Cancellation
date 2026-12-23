@@ -1071,6 +1071,7 @@ def main():
         st.session_state["active_source_name"] = None
         st.session_state["active_device_info"] = None
         st.session_state["last_upload_token"] = None
+        st.session_state["last_browser_audio_token"] = None
         st.session_state["mic_test_result"] = None
 
     input_devices, driver_names = get_input_devices()
@@ -1180,15 +1181,45 @@ def main():
     too_short_msg = None
 
     with tab_dash:
-        # Action row: Record button + status line + Download button
-        act_rec, act_status, act_dl = st.columns([1.2, 3.6, 1.2], vertical_alignment="center")
+        # Action row: Record button (local) or Browser recorder (cloud) + status + Download
+        act_rec, act_status, act_dl = st.columns([1.6 if selected_device is None else 1.2, 3.2 if selected_device is None else 3.6, 1.2], vertical_alignment="center")
+        record_clicked = False
+        browser_audio = None
         with act_rec:
-            record_clicked = st.button(
-                f"● Record Audio ({record_duration}s)",
-                type="primary",
-                disabled=selected_device is None,
-                use_container_width=True,
-            )
+            if selected_device is not None:
+                record_clicked = st.button(
+                    f"● Record Audio ({record_duration}s)",
+                    type="primary",
+                    use_container_width=True,
+                )
+            else:
+                browser_audio = st.audio_input(
+                    "Record in browser",
+                    label_visibility="collapsed",
+                )
+
+        # Handle browser recording (Streamlit Cloud / no local sounddevice mic)
+        if browser_audio is not None:
+            b_file_id = getattr(browser_audio, "file_id", None)
+            browser_token = (b_file_id, browser_audio.name, browser_audio.size)
+            if browser_token != st.session_state["last_browser_audio_token"]:
+                try:
+                    sr, data = load_wav_bytes(browser_audio.getvalue())
+                    resampled = resample_to_16k_mono(data, sr, TARGET_SAMPLE_RATE)
+                    timestamp = datetime.now().strftime("%H:%M:%S")
+                    st.session_state["active_audio"] = resampled
+                    st.session_state["active_sample_rate"] = TARGET_SAMPLE_RATE
+                    st.session_state["active_source_name"] = f"Browser recording (16 kHz mono at {timestamp})"
+                    st.session_state["active_device_info"] = "Recorded with: Browser microphone"
+                    st.session_state["last_browser_audio_token"] = browser_token
+                    audio = st.session_state["active_audio"]
+                    sample_rate = st.session_state["active_sample_rate"]
+                    source_name = st.session_state["active_source_name"]
+                    device_info_line = st.session_state["active_device_info"]
+                except Exception as exc:
+                    st.error(f"Could not read the browser recording ({exc}).")
+        else:
+            st.session_state["last_browser_audio_token"] = None
 
         # Handle mic test result display
         if test_clicked and selected_device is not None:
