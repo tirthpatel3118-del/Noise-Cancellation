@@ -17,7 +17,11 @@ import time
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.io import wavfile  # Used ONLY to read/write WAV file bytes (no DSP).
-import sounddevice as sd
+try:
+    import sounddevice as sd
+except Exception:
+    # Cloud hosts (e.g., Streamlit Community Cloud) may lack PortAudio / a microphone.
+    sd = None
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -84,6 +88,8 @@ def downsample_peaks(audio, max_points=360):
 
 def get_input_devices():
     """Return input-capable audio devices formatted as 'name (driver)'."""
+    if sd is None:
+        return [], []
     try:
         hostapis = sd.query_hostapis()
         devices = sd.query_devices()
